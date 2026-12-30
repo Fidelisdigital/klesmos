@@ -1,0 +1,208 @@
+syntax = "proto3";
+package types;
+option go_package = "klesmos/chain/contract";
+
+// Klesmos missed check-in protection. Amounts are integer smallest units of the
+// chain native balance. Whether that balance is CNPY-denominated on a live
+// Nested Chain is the escrow spike question; nothing here assumes it.
+
+message MessageRegisterCreator {
+  bytes creator_address = 1;
+  string handle = 2;
+  bytes profile_hash = 3;
+}
+
+message MessagePostBond {
+  bytes creator_address = 1;
+  uint64 amount = 2;
+  uint64 refund_cap = 3;
+  uint64 term_end_height = 4;
+  uint64 heartbeat_interval = 5;
+  uint64 raise_cap = 6; // >= refund_cap; 0 means = refund_cap (full coverage)
+}
+
+message MessageBack {
+  bytes backer_address = 1;
+  uint64 bond_id = 2;
+  uint64 amount = 3;
+}
+
+message MessageHeartbeat {
+  bytes creator_address = 1;
+  uint64 bond_id = 2;
+  string proof = 3; // proof link/hash, 1-512 chars; not delivery proof
+}
+
+message MessageSettle {
+  bytes caller_address = 1;
+  uint64 bond_id = 2;
+}
+
+message MessageClaimRefund {
+  bytes backer_address = 1;
+  uint64 bond_id = 2;
+}
+
+message MessageClaimBondBack {
+  bytes creator_address = 1;
+  uint64 bond_id = 2;
+}
+
+// Staking + backing-receipt trading. Distinct Klesmos names throughout.
+// Protocol fees (1% backing on top of deposit; tiered bond fee on top of
+// bond, both rounded up) go to the fee pool and are shared pro rata with
+// stakers. No own token, no promised yield, no slashing.
+
+message MessageKlesmosStake {
+  bytes staker_address = 1;
+  uint64 amount = 2;
+}
+
+message MessageClaimFeeRewards {
+  bytes staker_address = 1;
+}
+
+message MessageBeginUnstake {
+  bytes staker_address = 1;
+  uint64 amount = 2;
+}
+
+message MessageClaimUnstaked {
+  bytes staker_address = 1;
+}
+
+message MessageListBackingReceipt {
+  bytes holder_address = 1;
+  uint64 receipt_id = 2;
+  uint64 price = 3;
+}
+
+message MessageCancelReceiptListing {
+  bytes holder_address = 1;
+  uint64 receipt_id = 2;
+}
+
+message MessageBuyBackingReceipt {
+  bytes buyer_address = 1;
+  uint64 receipt_id = 2;
+}
+
+// Tradable stake receipt: each klesmos_stake issues one receipt for the
+// staked amount. Listing/buying transfers the staked principal and the
+// right to future fee rewards + unbonding to the buyer; rewards earned
+// while the seller held it stay banked to the seller. Distinct names.
+message MessageListStakeReceipt {
+  bytes holder_address = 1;
+  uint64 stake_receipt_id = 2;
+  uint64 price = 3;
+}
+
+message MessageCancelStakeReceiptListing {
+  bytes holder_address = 1;
+  uint64 stake_receipt_id = 2;
+}
+
+message MessageBuyStakeReceipt {
+  bytes buyer_address = 1;
+  uint64 stake_receipt_id = 2;
+}
+
+// State records (custom prefixes 100-108, declared in ContractConfig).
+
+message CreatorRecord {
+  bytes address = 1;
+  string handle = 2;
+  bytes profile_hash = 3;
+  uint64 registered_height = 4;
+}
+
+message BondRecord {
+  uint64 id = 1;
+  bytes creator_address = 2;
+  uint64 amount = 3;
+  uint64 refund_cap = 4;
+  uint64 total_deposits = 5;
+  uint64 term_end_height = 6;
+  uint64 heartbeat_interval = 7;
+  uint64 last_heartbeat_height = 8;
+  uint64 posted_height = 9;
+  bool settled = 10;
+  bool missed = 11;
+  bool bond_returned = 12;
+  uint64 raise_cap = 13;
+  uint64 total_covered = 14;
+  string last_proof = 15;
+  repeated CheckinRecord checkins = 16;
+  uint64 bond_fee_paid = 17; // protocol fee charged on top at posting
+  uint64 tier = 18;          // 1, 2 or 3 (fee tier only; refund rules same)
+}
+
+message CheckinRecord {
+  uint64 height = 1;
+  string proof = 2;
+}
+
+message DepositRecord {
+  uint64 bond_id = 1;
+  bytes backer_address = 2;
+  uint64 amount = 3;
+  bool claimed = 4;
+  uint64 covered_amount = 5;
+}
+
+message CounterRecord {
+  uint64 next_bond_id = 1;
+  uint64 next_receipt_id = 2;
+  uint64 next_unbond_id = 3;
+  uint64 next_stake_receipt_id = 4;
+}
+
+// Fee-share staking state (prefixes 104-107).
+
+message StakeRecord {
+  bytes staker_address = 1;
+  uint64 amount = 2;
+  uint64 banked_rewards = 3;
+  string reward_debt = 4; // decimal big integer, accumulator snapshot
+  uint64 since_height = 5;
+}
+
+message FeePoolRecord {
+  uint64 total_staked = 1;
+  uint64 undistributed = 2; // fees collected while nobody was staked
+  uint64 fees_in = 3;
+  uint64 distributed = 4;
+  uint64 rewards_claimed = 5;
+  string acc_per_share = 6; // decimal big integer scaled by 1e18
+}
+
+message UnbondRecord {
+  uint64 id = 1;
+  bytes owner_address = 2;
+  uint64 amount = 3;
+  uint64 maturity_height = 4;
+  bool claimed = 5;
+  uint64 started_height = 6;
+}
+
+message ReceiptRecord {
+  uint64 id = 1;
+  uint64 bond_id = 2;
+  uint64 amount = 3;
+  bytes holder_address = 4;
+  bytes original_backer_address = 5;
+  bool claimed = 6;
+  uint64 listing_price = 7; // 0 = not listed; listings expire at settlement
+  uint64 created_height = 8;
+}
+
+// Stake receipt state (prefix 108). Status: 0 active, 1 unbonding, 2 claimed.
+message StakeReceiptRecord {
+  uint64 id = 1;
+  uint64 amount = 2;
+  bytes holder_address = 3;
+  bytes original_staker_address = 4;
+  uint64 listing_price = 5; // 0 = not listed; listed amount cannot unstake
+  uint64 created_height = 6;
+  uint64 status = 7;
+}

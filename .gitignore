@@ -1,0 +1,24 @@
+# local chain / runtime
+live/
+live-default/
+*.log
+.env
+.env.*
+
+# build output / binaries
+dist/
+web/dist/
+web/tsconfig.tsbuildinfo
+node_modules/
+web/node_modules/
+*.exe
+*.test
+canopy
+go-plugin
+klesmos-api
+fund
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
