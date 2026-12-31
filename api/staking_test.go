@@ -91,7 +91,7 @@ func TestStakingEndpointsProxy(t *testing.T) {
 	}
 	// Version bump is served.
 	rec = do(s, "GET", "/health", "", "")
-	if !strings.Contains(rec.Body.String(), "klesmos build 2026-12-31.1") {
+	if !strings.Contains(rec.Body.String(), "klesmos build 2026-12-31.2") {
 		t.Errorf("health version %s", rec.Body)
 	}
 }

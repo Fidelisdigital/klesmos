@@ -45,7 +45,7 @@ const (
 	BondFeeBpsTier2  = 25  // 0.25%: amount >= 100,000 and term >= 30,240 blocks
 	BondFeeBpsTier3  = 10  // 0.1%:  amount >= 1,000,000 and term >= 120,960 blocks
 	Tier2MinAmount   = 100_000
-	Tier2MinTerm     = 30_240
+	Tier2MinTerm     = 30_240 // at reference 20s/block; scaled by BlockTimeMS
 	Tier3MinAmount   = 1_000_000
 	Tier3MinTerm     = 120_960
 	MinStakeAmount   = 100
@@ -57,6 +57,15 @@ const (
 // Production default is 30,240 blocks. A local proof chain may set
 // KLESMOS_UNBONDING_BLOCKS to a shorter period so maturity can be proven
 // without waiting a week; the value in force is disclosed on the stake RPC.
+var BlockTimeMS = blockTimeFromEnv()
+func blockTimeFromEnv() uint64 {
+	if n, err := strconv.ParseUint(os.Getenv("KLESMOS_BLOCK_TIME_MS"), 10, 64); err == nil && n > 0 { return n }
+	return 20_000
+}
+func blocksForDuration(durationMS uint64) uint64 { return (durationMS + BlockTimeMS - 1) / BlockTimeMS }
+func tier2MinTermBlocks() uint64 { return blocksForDuration(7 * 24 * 3600 * 1000) }
+func tier3MinTermBlocks() uint64 { return blocksForDuration(28 * 24 * 3600 * 1000) }
+func defaultUnbondingBlocks() uint64 { return blocksForDuration(7 * 24 * 3600 * 1000) }
 var UnbondingPeriodBlocks = unbondingFromEnv()
 
 func unbondingFromEnv() uint64 {
@@ -65,7 +74,7 @@ func unbondingFromEnv() uint64 {
 			return n
 		}
 	}
-	return DefaultUnbonding
+	return defaultUnbondingBlocks()
 }
 
 // ceilBpsFee returns ceil(amount*bps/10000), overflow-safe for bps <= 10000.
@@ -80,10 +89,10 @@ func ceilBpsFee(amount, bps uint64) uint64 {
 func backingFee(amount uint64) uint64 { return ceilBpsFee(amount, BackingFeeBps) }
 
 func bondTier(amount, termBlocks uint64) uint64 {
-	if amount >= Tier3MinAmount && termBlocks >= Tier3MinTerm {
+	if amount >= Tier3MinAmount && termBlocks >= tier3MinTermBlocks() {
 		return 3
 	}
-	if amount >= Tier2MinAmount && termBlocks >= Tier2MinTerm {
+	if amount >= Tier2MinAmount && termBlocks >= tier2MinTermBlocks() {
 		return 2
 	}
 	return 1

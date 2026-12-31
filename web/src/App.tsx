@@ -9,7 +9,7 @@ type Bond = { id: number; creatorAddress: string; amount: number; refundCap: num
   termEndHeight: number; heartbeatInterval: number; lastHeartbeatHeight: number; postedHeight: number
   settled: boolean; missed: boolean; bondReturned: boolean; bondFeePaid?: number; tier?: number }
 type Deposit = { bondId: number; backerAddress: string; amount: number; claimed: boolean; coveredAmount: number; uncoveredAmount: number }
-type Status = { version: string; nodeUp: boolean; pluginUp: boolean; height: number | null; faucetEnabled?: boolean; faucetAmount?: number; unit?: string }
+type Status = { version: string; nodeUp: boolean; pluginUp: boolean; height: number | null; faucetEnabled?: boolean; faucetAmount?: number; unit?: string; blockTimeMs?: number }
 type ExplorerTx = { hash: string; type: string; height: number; sender: string; recipient?: string; amount?: number; fee: number; status: string; error?: string; msg?: unknown }
 type ExplorerBlock = { height: number; hash: string; time: number; proposerAddress: string; eventCount: number; size: number }
 type StakeReceipt = { id: number; amount: number; holderAddress: string; originalStakerAddress: string; listingPrice: number; createdHeight: number; status: number }
@@ -23,27 +23,23 @@ type StakeResp = { address: string; amount: number; bankedRewards: number; claim
   sinceHeight: number; minStakeAmount: number; unbondingBlocks: number
   unbonds: { id: number; ownerAddress: string; amount: number; startedHeight: number
     maturityHeight: number; claimed: boolean }[] }
-const VERSION = 'klesmos build 2026-12-31.1'
+const VERSION = 'klesmos build 2026-12-31.2'
 const FEE = 10000 // CNPY per transaction, shown before signing
 const UNIT = 'CNPY'
 const u = (n: number | string) => `${n} ${UNIT}`
-const BLOCK_SECONDS = 20 // default Canopy block time; local dev chain is faster. Times are approximate.
+const blocksFor = (seconds:number, blockMs=20000) => Math.ceil(seconds*1000/blockMs)
+const approxAt = (blocks:number, blockMs=20000) => { const s=Math.abs(blocks)*blockMs/1000; const txt=s<60?`~${Math.max(1,Math.round(s))} sec`:s<3600?`~${Math.max(1,Math.round(s/60))} min`:s<86400?`~${(s/3600).toFixed(1)} h`:`~${(s/86400).toFixed(1)} days`; return blocks>=0?`in ${txt}`:`${txt} ago` }
 const short = (a: string) => a.slice(0, 8) + '…' + a.slice(-4)
 const deadline = (b: Bond) => b.lastHeartbeatHeight + b.heartbeatInterval
 const bondState = (b: Bond) => b.settled ? (b.missed ? 'Settled: missed — refunds open' : 'Settled: term met — no refunds') : 'Active'
-const approx = (blocks: number) => {
-  const s = Math.abs(blocks) * BLOCK_SECONDS
-  const txt = s < 3600 ? `~${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `~${(s / 3600).toFixed(1)} h` : `~${(s / 86400).toFixed(1)} days`
-  return blocks >= 0 ? `in ${txt}` : `${txt} ago`
-}
 // Protocol fees, rounded up (ceil), matching the chain rules: backing fee
 // 1% paid by the backer on top of the deposit; bond fee by tier paid by the
 // creator on top of the bond. Fees go to the fee pool for stakers.
 const ceilBps = (amount: number, bps: number) =>
   Number.isInteger(amount) && amount > 0 ? Number((BigInt(amount) * BigInt(bps) + 9999n) / 10000n) : 0
-const bondTier = (amount: number, termBlocks: number, bps = { tier1: 50, tier2: 25, tier3: 10 }) =>
-  amount >= 1000000 && termBlocks >= 120960 ? { tier: 3, bps: bps.tier3, label: '0.1%' }
-  : amount >= 100000 && termBlocks >= 30240 ? { tier: 2, bps: bps.tier2, label: '0.25%' }
+const bondTier = (amount: number, termBlocks: number, bps = { tier1: 50, tier2: 25, tier3: 10 }, blockMs = 20000) =>
+  amount >= 1000000 && termBlocks >= blocksFor(28*86400, blockMs) ? { tier: 3, bps: bps.tier3, label: '0.1%' }
+  : amount >= 100000 && termBlocks >= blocksFor(7*86400, blockMs) ? { tier: 2, bps: bps.tier2, label: '0.25%' }
   : { tier: 1, bps: bps.tier1, label: '0.5%' }
 // Proof is validated on chain (https link or hex hash). Render https as a link,
 // anything else as inert text. React escapes text; no HTML is ever injected.
@@ -88,6 +84,10 @@ export default function App() {
   const [heartbeatBlocks, setHeartbeatBlocks] = useState(100)
   const stored: StoredWallet | null = (() => { try { return JSON.parse(localStorage.getItem('klesmos-wallet') || 'null') } catch { return null } })()
   const height = status?.height ?? null
+  const blockMs = status?.blockTimeMs ?? 20000
+  const approx = (blocks:number) => approxAt(blocks, blockMs)
+  const presetDone = useRef(false)
+  useEffect(()=>{ if(status?.blockTimeMs && !presetDone.current){ presetDone.current=true; setTermBlocks(blocksFor(10000,status.blockTimeMs)); setHeartbeatBlocks(blocksFor(2000,status.blockTimeMs)) } },[status?.blockTimeMs])
 
   useEffect(() => { const f = () => setRoute(location.hash || '#/'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
 
@@ -272,7 +272,7 @@ export default function App() {
         {b.tier ? <> · <span className="badge">Tier {b.tier}</span> bond fee paid {u(b.bondFeePaid ?? 0)} (tier changes the fee only, never refund rules)</> : ''}</p>
       <p><strong>100% coverage:</strong> every deposit up to the cap is refundable in full if the creator misses a check-in deadline.
         {b.coveragePercent < 100 && <> (This older bond was posted under earlier rules at {b.coveragePercent}% coverage; uncovered part is not refunded.)</>}</p>
-      <p>Check-in deadline: <strong>block {deadline(b)}</strong>{height !== null && <> ({approx(deadline(b) - height)}, approx. at {BLOCK_SECONDS}s/block; current height {height})</>}
+      <p>Check-in deadline: <strong>block {deadline(b)}</strong>{height !== null && <> ({approx(deadline(b) - height)}, approx. at {blockMs/1000}s/block; current height {height})</>}
         · term ends block {b.termEndHeight}{height !== null && <> ({approx(b.termEndHeight - height)})</>} · last check-in block {b.lastHeartbeatHeight}</p>
       <p>Refundable if missed: {u(b.totalDeposits)} total to backers{mine ? <> · <strong>your refundable amount: {mine.claimed ? '0 (already claimed)' : mine.coveredAmount}</strong> (you backed {mine.amount})</> : ''} · fee per transaction {FEE} CNPY, fees are not refunded.</p>
       <p><strong>{nextAction(b)}</strong></p>
@@ -455,7 +455,7 @@ export default function App() {
                 still holds undistributed fees — stake first, then the next bond/backing fee distributes them pro rata.</li>
               <li>All amounts in CNPY (local testnet; denomination route being tested).</li>
               <li>Minimum stake: {u(feePool.minStakeAmount)} · unbonding period: {feePool.unbondingBlocks} blocks
-                ({approx(feePool.unbondingBlocks)} at {BLOCK_SECONDS}s/block, approximate)</li>
+                ({approx(feePool.unbondingBlocks)} at {blockMs/1000}s/block, approximate)</li>
               <li>Fee rates: backing {(feePool.backingFeeBps / 100)}% on top of deposit · bond tier 1 {(feePool.bondFeeBps.tier1 / 100)}%,
                 tier 2 {(feePool.bondFeeBps.tier2 / 100)}% (bond ≥ 100,000 and term ≥ 30,240 blocks),
                 tier 3 {(feePool.bondFeeBps.tier3 / 100)}% (bond ≥ 1,000,000 and term ≥ 120,960 blocks), all rounded up</li>
@@ -475,7 +475,7 @@ export default function App() {
             <div className="row">
               <label>Stake amount (CNPY) <input type="number" value={stakeAmt} onChange={e => setStakeAmt(+e.target.value)} /></label>
               <button disabled={busy} onClick={() => {
-                if (!confirm(`Stake ${stakeAmt}? Read this first:\n\n• Minimum stake ${feePool?.minStakeAmount ?? stakeInfo?.minStakeAmount ?? 100}. Network fee ${FEE} on top, total ${stakeAmt + FEE}.\n• Fee-share only: rewards come only from real protocol fees collected. No APY is promised.\n• Unstaking takes ${feePool?.unbondingBlocks ?? stakeInfo?.unbondingBlocks ?? 30240} blocks of unbonding with no rewards, then you claim principal.`)) return
+                if (!confirm(`Stake ${stakeAmt}? Read this first:\n\n• Minimum stake ${feePool?.minStakeAmount ?? stakeInfo?.minStakeAmount ?? 100}. Network fee ${FEE} on top, total ${stakeAmt + FEE}.\n• Fee-share only: rewards come only from real protocol fees collected. No APY is promised.\n• Unstaking takes ${feePool?.unbondingBlocks ?? stakeInfo?.unbondingBlocks ?? blocksFor(7*86400, blockMs)} blocks of unbonding with no rewards, then you claim principal.`)) return
                 send('klesmos_stake', { stakerAddress: session.address, amount: stakeAmt })
               }}>Stake</button>
               <button disabled={busy || (stakeInfo !== null && stakeInfo.claimableRewards === 0)}
@@ -485,7 +485,7 @@ export default function App() {
             <div className="row">
               <label>Unstake amount (CNPY) <input type="number" value={unstakeAmt} onChange={e => setUnstakeAmt(+e.target.value)} /></label>
               <button disabled={busy} onClick={() => {
-                if (!confirm(`Begin unstaking ${unstakeAmt}? It earns no rewards during the ${feePool?.unbondingBlocks ?? stakeInfo?.unbondingBlocks ?? 30240}-block unbonding period, then you claim it with Claim unstaked (another ${FEE} fee). This transaction also costs ${FEE}.`)) return
+                if (!confirm(`Begin unstaking ${unstakeAmt}? It earns no rewards during the ${feePool?.unbondingBlocks ?? stakeInfo?.unbondingBlocks ?? blocksFor(7*86400, blockMs)}-block unbonding period, then you claim it with Claim unstaked (another ${FEE} fee). This transaction also costs ${FEE}.`)) return
                 send('begin_unstake', { stakerAddress: session.address, amount: unstakeAmt })
               }}>Begin unstake</button>
               <button disabled={busy || (stakeInfo !== null && !stakeInfo.unbonds.some(u => !u.claimed && height !== null && height >= u.maturityHeight))}
@@ -581,21 +581,21 @@ export default function App() {
             <div className="row">
               <label>Bond locked (CNPY) <input type="number" value={bondAmt} onChange={e => setBondAmt(+e.target.value)} /></label>
               <label>Refund cap (CNPY, = max total backing) <input type="number" value={refundCap} onChange={e => setRefundCap(+e.target.value)} /></label>
-              <label>Term (blocks) <input type="number" value={termBlocks} onChange={e => setTermBlocks(+e.target.value)} /></label>
-              <label>Check-in interval (blocks) <input type="number" value={heartbeatBlocks} onChange={e => setHeartbeatBlocks(+e.target.value)} /></label>
+              <label>Term (blocks, {approx(termBlocks)}) <input type="number" value={termBlocks} onChange={e => setTermBlocks(+e.target.value)} /></label>
+              <label>Check-in interval (blocks, {approx(heartbeatBlocks)}) <input type="number" value={heartbeatBlocks} onChange={e => setHeartbeatBlocks(+e.target.value)} /></label>
               <span>Coverage 100% — cap must be ≤ bond; you can never accept more than the cap.</span>
             </div>
-            <p>Bond fee: tier {bondTier(bondAmt, termBlocks, feePool?.bondFeeBps).tier} at {bondTier(bondAmt, termBlocks, feePool?.bondFeeBps).label}
+            <p>Bond fee: tier {bondTier(bondAmt, termBlocks, feePool?.bondFeeBps, blockMs).tier} at {bondTier(bondAmt, termBlocks, feePool?.bondFeeBps, blockMs).label}
               {' '}of the bond (rounded up), paid on top into the fee pool for stakers.
-              Post bond {bondAmt} = bond locked {bondAmt} + fee {ceilBps(bondAmt, bondTier(bondAmt, termBlocks, feePool?.bondFeeBps).bps)} +
-              network fee {FEE} = <strong>{bondAmt + ceilBps(bondAmt, bondTier(bondAmt, termBlocks, feePool?.bondFeeBps).bps) + FEE} total</strong>.
+              Post bond {bondAmt} = bond locked {bondAmt} + fee {ceilBps(bondAmt, bondTier(bondAmt, termBlocks, feePool?.bondFeeBps, blockMs).bps)} +
+              network fee {FEE} = <strong>{bondAmt + ceilBps(bondAmt, bondTier(bondAmt, termBlocks, feePool?.bondFeeBps, blockMs).bps) + FEE} total</strong>.
               Tier 2 (0.25%) needs bond ≥ 100,000 and term ≥ 30,240 blocks; tier 3 (0.1%) needs bond ≥ 1,000,000 and term ≥ 120,960 blocks.
               The fee is not refunded and tier never changes refund rules.</p>
             <div className="row">
               <button disabled={busy} onClick={() => {
                 if (height === null) { setTxMsg('Current height unknown (node offline) — cannot set the term end honestly. Retry when the node is back.'); return }
                 if (!Number.isInteger(termBlocks) || termBlocks <= 0 || !Number.isInteger(heartbeatBlocks) || heartbeatBlocks <= 0) { setTxMsg('Term and check-in interval must be positive whole blocks.'); return }
-                const t = bondTier(bondAmt, termBlocks, feePool?.bondFeeBps)
+                const t = bondTier(bondAmt, termBlocks, feePool?.bondFeeBps, blockMs)
                 const feeB = ceilBps(bondAmt, t.bps)
                 if (!confirm(`Post bond ${bondAmt}? Read this first:\n\n• Bond locked ${bondAmt}, refund cap ${refundCap} (100% coverage). Term ends block ${height + termBlocks}; check in at least every ${heartbeatBlocks} blocks.\n• Bond fee tier ${t.tier} (${t.label}, rounded up): ${feeB} on top into the fee pool. Network fee ${FEE}. You pay ${bondAmt + feeB + FEE} total. The bond fee is not refunded.\n• Miss a deadline: backers claim exact deposits from the bond, you claim the unused bond. Meet the term: you keep deposits and claim the full bond back.`)) return
                 send('post_bond', { creatorAddress: session.address, amount: bondAmt, refundCap, raiseCap: refundCap, termEndHeight: height + termBlocks, heartbeatInterval: heartbeatBlocks })

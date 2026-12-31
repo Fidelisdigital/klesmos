@@ -10,6 +10,11 @@ DATA_DIR="$ROOT/live/data"
 HOME_DIR="$ROOT/live/home"
 export KLESMOS_NODE_PASSWORD="${KLESMOS_NODE_PASSWORD:-klesmos-local-check}"
 export KLESMOS_UNBONDING_BLOCKS="${KLESMOS_UNBONDING_BLOCKS:-10}"
+# Redwood Fast BFT (upstream PR #648, in pinned 864354c): KLESMOS_REDWOOD=1
+# sets proposerMode=stakeWeightedRoundRobin, 500ms pacing, and scales
+# Klesmos duration presets (tier/unbonding/UI) via KLESMOS_BLOCK_TIME_MS=500.
+if [ "${KLESMOS_REDWOOD:-0}" = "1" ]; then export KLESMOS_BLOCK_TIME_MS="${KLESMOS_BLOCK_TIME_MS:-500}"; else export KLESMOS_BLOCK_TIME_MS="${KLESMOS_BLOCK_TIME_MS:-20000}"; fi
+echo "block time: ${KLESMOS_BLOCK_TIME_MS}ms redwood=${KLESMOS_REDWOOD:-0}"
 
 for tool in go node npm git python3 curl; do
   command -v "$tool" >/dev/null || { echo "MISSING TOOL: $tool"; exit 1; }
@@ -67,6 +72,13 @@ import json, sys
 p = sys.argv[1] + "/config.json"
 d = json.load(open(p))
 d["dataDirPath"] = sys.argv[1]; d["plugin"] = "go"; d["autoUpdate"] = False
+import os
+if os.environ.get("KLESMOS_REDWOOD") == "1":
+    d["proposerMode"] = "stakeWeightedRoundRobin"; d["roundRobinBlockIntervalMS"] = 500
+    d["blockConsensusLeadTimeMS"] = 175; d["maximumFutureBlockTimeMS"] = 1000; d["runVDF"] = False
+else:
+    d["proposerMode"] = "vrf"
+print("proposerMode:", d.get("proposerMode"), "roundRobinBlockIntervalMS:", d.get("roundRobinBlockIntervalMS"))
 d.setdefault("pluginAutoUpdate", {})["enabled"] = False
 json.dump(d, open(p, "w"), indent=2)
 print("config ok:", d["dataDirPath"], d["plugin"], d["autoUpdate"])

@@ -234,7 +234,7 @@ func (p *Plugin) handleQueryFeePool(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pool":            FeePoolToJSON(pool),
 		"minStakeAmount":  MinStakeAmount,
-		"unbondingBlocks": UnbondingPeriodBlocks,
+		"unbondingBlocks": UnbondingPeriodBlocks, "blockTimeMs": BlockTimeMS, "tier2MinTermBlocks": tier2MinTermBlocks(), "tier3MinTermBlocks": tier3MinTermBlocks(),
 		"backingFeeBps":   BackingFeeBps,
 		"bondFeeBps":      map[string]uint64{"tier1": BondFeeBpsTier1, "tier2": BondFeeBpsTier2, "tier3": BondFeeBpsTier3},
 	})

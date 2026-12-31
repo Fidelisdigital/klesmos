@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const Version = "klesmos build 2026-12-31.1"
+const Version = "klesmos build 2026-12-31.2"
 
 type server struct {
 	pluginRPC string
@@ -26,6 +26,7 @@ type server struct {
 	client    *http.Client
 }
 
+func blockTimeMS() uint64 { if n,err:=strconv.ParseUint(os.Getenv("KLESMOS_BLOCK_TIME_MS"),10,64); err==nil && n>0 {return n}; return 20000 }
 func envOr(k, d string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -255,7 +256,7 @@ func (s *server) routes() http.Handler {
 		}
 		writeJSON(w, 200, map[string]any{
 			"version": Version, "nodeUp": nodeUp, "height": height,
-			"pluginUp": s.pluginUp(), "faucetEnabled": faucetEnabled(), "faucetAmount": faucetAmount(), "unit": "CNPY", "pitch": "Capped refund if a bonded creator stops checking in. Testing CNPY-denominated bonds.",
+			"pluginUp": s.pluginUp(), "faucetEnabled": faucetEnabled(), "faucetAmount": faucetAmount(), "unit": "CNPY", "blockTimeMs": blockTimeMS(), "pitch": "Capped refund if a bonded creator stops checking in. Testing CNPY-denominated bonds.",
 		})
 	}))
 	mux.HandleFunc("/api/bonds", getOnly(func(w http.ResponseWriter, r *http.Request) {

@@ -34,9 +34,9 @@ async function fund(session,amount,who){
  eq(await balance(session.address),amount,'funded '+who);
 }
 async function wallet(){const w=await createWallet(PW);return unlockWallet(w.stored,PW)}
-const proof={build:'klesmos build 2026-12-31.1',validator:VALIDATOR,dataDir:DATA_DIR,localUnbondingBlocks:10,productionDefaultUnbondingBlocks:30240,steps,checks};
+const proof={build:'klesmos build 2026-12-31.2',validator:VALIDATOR,dataDir:DATA_DIR,localUnbondingBlocks:10,productionDefaultUnbondingBlocks:30240,steps,checks};
 try{
- const st0=await status();eq(st0.version,'klesmos build 2026-12-31.1','version');
+ const st0=await status();eq(st0.version,'klesmos build 2026-12-31.2','version');
  if(!st0.nodeUp||!st0.pluginUp)throw new Error('stack down');
  eq(st0.faucetEnabled,true,'faucet enabled local');
  const creator=await wallet(),backer=await wallet(),receiptBuyer=await wallet(),staker=await wallet(),stakeBuyer=await wallet();

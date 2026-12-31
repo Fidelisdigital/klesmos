@@ -36,7 +36,7 @@ const socketPath = "plugin.sock"
 
 // PluginBuild is a human-readable build marker logged at startup so operators can confirm, via
 // `tail -f /tmp/plugin/go-plugin.log`, that the running binary includes the expected features.
-const PluginBuild = "klesmos build 2026-12-31.1"
+const PluginBuild = "klesmos build 2026-12-31.2"
 
 // StartPlugin() creates and starts a plugin, returning the running *Plugin so builders can
 // access detached capabilities (e.g. QueryState) to back their own custom RPC endpoints

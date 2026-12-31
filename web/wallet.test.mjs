@@ -244,7 +244,7 @@ for (const [name, type, m] of [
   ok('App fee disclosure before back', app.includes('1%') && app.includes('not refunded'));
   ok('App no promised yield claim', app.includes('No APY is promised'));
   ok('App receipt term-met disclosure', app.includes('pays nothing if the term is met'));
-  ok('App version bumped', app.includes('klesmos build 2026-12-31.1'));
+  ok('App version bumped', app.includes('klesmos build 2026-12-31.2'));
   ok('App landing gate before account', app.includes('!session &&') && app.includes('Create your account') && app.includes('session && route'));
   ok('App hero pitch + how sections', app.includes('Exact refund if a bonded creator stops checking in') && app.includes('How Klesmos works') && app.includes('howGrid'));
   ok('App notification dismiss', app.includes('Dismiss notification'));

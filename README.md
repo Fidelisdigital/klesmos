@@ -1,9 +1,9 @@
 # Klesmos
 
-Build: **klesmos build 2026-12-31.1**
+Build: **klesmos build 2026-12-31.2**
 
-**Exact refund if a bonded creator stops checking in — with fee-share staking,
-tradable backing receipts and tradable stake receipts
+**Exact refund if a bonded creator stops checking in — with fee-share staking
+fee-share staking, tradable backing receipts and tradable stake receipts
 in the same product, with an Explorer for chain status, blocks,
 transactions and hashes.**
 
@@ -27,8 +27,8 @@ is not delivery proof. No own token. Testing CNPY-denominated bonds on Canopy.
 - **Backing fee 1%** on top of the deposit (creator still receives the exact
   deposit; refund is still the exact deposit; fee not refunded).
 - **Bond fee on top of the bond, by tier:** tier 1 **0.5%** (all bonds);
-  tier 2 **0.25%** (bond ≥ 100,000 and term ≥ 30,240 blocks); tier 3 **0.1%**
-  (bond ≥ 1,000,000 and term ≥ 120,960 blocks). Term = term end height −
+  tier 2 **0.25%** (bond ≥ 100,000 and term ≥ 7 days (30,240 blocks at 20s; 1,209,600 at 500ms)); tier 3 **0.1%**
+  (bond ≥ 1,000,000 and term ≥ 28 days (120,960 at 20s; 4,838,400 at 500ms)). Term = term end height −
   posted height. Tier changes only the fee, never refund rules.
 - Fees round **up** to the next whole unit (backing 1 pays fee 1; backing 101
   pays fee 2) and go to the on-chain fee pool. Nothing is minted.
@@ -40,8 +40,7 @@ is not delivery proof. No own token. Testing CNPY-denominated bonds on Canopy.
   rewards are only fees actually collected, and each claim costs the normal
   10000 tx fee, so small claims can cost more than they return. No slashing.
   Stake never backs refunds; the bond alone does.
-- `begin_unstake` starts unbonding: **production default 30,240 blocks**
-  (about a week at 20s/block). A local proof chain may shorten it with
+- `begin_unstake` starts unbonding: **production default 7 days** (30,240 blocks at 20s; 1,209,600 at 500ms). A local proof chain may shorten it with
   `KLESMOS_UNBONDING_BLOCKS`; the value in force is disclosed on the stake
   RPC / Stake page. No rewards during unbonding. `claim_unstaked` pays all
   matured entries once; claiming early is rejected.
@@ -68,8 +67,8 @@ buy_stake_receipt.
   status, recent blocks, transactions with hashes, and search by tx hash,
   address or bond id, from node RPC through the API. Admin RPC is never
   exposed.
-- **Ticker:** every amount is shown in CNPY (integer amount; local testnet,
-  denomination route being tested, mainnet not proven).
+- **Ticker:** every amount is shown in CNPY (integer amount; local testnet, denomination route being tested, mainnet not proven)
+  denomination; amounts are labelled CNPY in the interface.
 - **Heartbeat proof is required:** an https link or hash; empty proof is
   rejected with an error naming the proof.
 
@@ -87,8 +86,7 @@ buy_stake_receipt.
 6. Settle, then claim: refund for receipt holders if missed, bond back for
    creator, fee rewards / unstaked principal for stakers.
 
-Every bond page shows deadline block + approximate time (assumes 20s/block,
-labelled approx.; local dev chain is faster), refundable amount, fees, and the
+Every bond page shows deadline block + approximate time (from configured blockTimeMs, labelled approx.), refundable amount, fees, and the
 next action for your role. Stake and Listings pages show real pool, stake,
 unbonding, receipt and listing state only — empty/offline states are explicit,
 never invented data.
@@ -102,8 +100,7 @@ unverified checkout, uses isolated data/home inside `live/`, builds
 node+plugin+API+web, starts the stack and prints version/health/height.
 
 ```bash
-git clone https://github.com/Fidelisdigital/klesmos.git
-cd klesmos
+cd ~/klesmos-check/klesmos   # your extracted folder
 bash scripts/setup.sh --fresh   # first run / reset local chain
 # later runs, keep chain state:
 bash scripts/setup.sh
@@ -116,7 +113,7 @@ button on Account (local test funds only, API-side; disabled when
 Normal product actions never need the terminal. Local node password
 defaults to `klesmos-local-check` for the isolated local chain only
 (override with `KLESMOS_NODE_PASSWORD`); unbonding defaults to 10 blocks
-locally for proof (`KLESMOS_UNBONDING_BLOCKS`), production default 30240.
+locally for proof (`KLESMOS_UNBONDING_BLOCKS`), production default 7 days scaled by block time.
 
 Ports: web 5173, API 8080, node RPC 50002, plugin reads 50010, Canopy
 wallet 50000, explorer 50001. **Admin/keystore 50003 is local only — never
@@ -126,27 +123,33 @@ git-ignored; never commit it.
 ## Tests
 
 ```bash
-go test ./... -count=1 && go vet ./...
+cd ~/workspace/klesmos && go test ./... -count=1 && go vet ./...
 cd chain && go test ./... -count=1 && go vet ./...
 cd ../web && npm run build && node wallet.test.mjs
 # timed fuzz, one target at a time (~15s each):
-go test ./engine -run '^$' -fuzz '^FuzzMarketStakingTrading$' -fuzztime=15s
+cd ~/workspace/klesmos && go test ./engine -run '^$' -fuzz '^FuzzMarketStakingTrading$' -fuzztime=15s
 cd chain && go test ./contract -run '^$' -fuzz '^FuzzStakingTradingContract$' -fuzztime=15s
 # live staking+trading proof (fresh local chain, stack running,
 # KLESMOS_UNBONDING_BLOCKS=10, validator holding 1,000,000):
+cd ~/workspace/klesmos
 VALIDATOR_ADDR=<validator address from live/data/genesis.json> \
-GENESIS=$PWD/live/data/genesis.json \
-KLESMOS_DATA_DIR=$PWD/live/data \
+GENESIS=$HOME/workspace/klesmos/live/data/genesis.json \
+KLESMOS_DATA_DIR=$HOME/workspace/klesmos/live/data \
 node scripts/staking-live.mjs
 ```
 
-Build 2026-12-31.1 test results: **110 Go test functions** (51 root api/engine
-+ 59 chain contract) plus 9 fuzz targets, all passing; `go vet` clean in
-both modules; **243 wallet checks** pass; web production build clean
-(31 modules). Fresh export copy (no `live/`, no `node_modules`, no `dist/`):
-Go tests + vet both modules, `npm ci`, wallet tests and web build all pass
-from the copy. Secret, banned-word and competitor-name scans of the source
-tree clean.
+Build 2026-12-30.2 test results: **102 Go test functions** (46 root api/engine
++ 56 chain contract) plus 9 fuzz targets, all passing; race detector and
+`go vet` clean in both modules; **209 wallet checks** pass; web production
+build clean. Timed fuzz 15s per target, 9 targets, **399,897 executions**, no
+failures (engine: FuzzEngineLifecycle 14,658; FuzzEngineNewBond 160,203;
+FuzzEngineValidProof 130,041; FuzzMarketStakingTrading 13,441. Chain:
+FuzzContractLifecycle 789; FuzzContractProofCheck 19,154;
+FuzzContractRegisterCheck 30,989; FuzzContractPostBondCheck 29,823;
+FuzzStakingTradingContract 799). Fresh copy (no `live/`, no `node_modules`):
+Go tests + vet both modules, plugin/API builds, `npm ci`, wallet tests and
+web build all pass from the copy. Secret scan and banned-word scan of the
+source tree clean.
 
 ## Live proof (local chain, build 2026-12-30.2)
 
@@ -157,8 +160,8 @@ to **10 blocks** via `KLESMOS_UNBONDING_BLOCKS` for this proof only;
 production default in code is 30,240. Node + plugin + API + web together,
 every Klesmos tx signed by the web wallet module and submitted through the
 public API. 73 recorded steps: 58 confirmed, 15 expected rejections. Full
-driver `scripts/staking-live.mjs` (proof JSON records are local runtime
-files under git-ignored `live/`, not committed).
+record: `live/staking-proof-2026-12-30.json`, driver
+`scripts/staking-live.mjs`.
 
 Main bond #1 (B=60000, C=50000, 100%, tier-1 bond fee 300), stake 50000,
 back 20000 (+200 backing fee), receipt #1 listed/cancelled/relisted at 15000,
@@ -217,10 +220,28 @@ height:null`, bonds/fee-pool 502, web still serves — no invented data; node
 restarted and height resumed from 120. Stack left running (web 5173, API
 8080, node 50002, plugin 50010) on the local proof chain.
 
-Earlier local proofs: build 2026-12-29.4 full-coverage lifecycle (heights
-174–189) and build 2026-12-30.1 missed/met/stress runs.
+Earlier proofs kept: build 2026-12-29.4 full-coverage lifecycle (heights
+174–189) and build 2026-12-30.1 missed/met/stress runs — see
+`live/full-proof*.json`, `live/met-proof-2026-12-30.json`,
+`live/stress-proof-2026-12-30.json`.
 
-Layout: `chain/` Go Canopy plugin (seventeen transactions, prefixes 100–107),
+Layout: `chain/` Go Canopy plugin (fourteen transactions, prefixes 100–107),
 `engine/` rules, `api/` Go API (bonds, fee pool, stake, receipts, listings,
 badge, alerts, signed-tx proxy), `web/` React + embedded Ed25519 wallet,
 `scripts/` keeper (dry-run default) and live proof drivers, `docs/RULES.md`.
+
+## Redwood Fast BFT recalibration (build 2026-12-31.2)
+
+Upstream PR #648 is already in pinned Canopy `864354c`: config keys
+`proposerMode` (`vrf` default / `stakeWeightedRoundRobin` fast),
+`roundRobinBlockIntervalMS` (default 500), `blockConsensusLeadTimeMS`
+(175), `maximumFutureBlockTimeMS` (1000). Run local Redwood proof with
+`KLESMOS_REDWOOD=1 bash scripts/setup.sh --fresh`; it sets those keys and
+`KLESMOS_BLOCK_TIME_MS=500`. Default remains 20s/VRF.
+
+Klesmos timing is duration-based so real durations do not shrink at 500ms:
+tier2 term and unbonding stay 7 days (30,240 blocks at 20s → 1,209,600 at
+500ms), tier3 term stays 28 days (120,960 → 4,838,400), UI approx times and
+term/check-in presets scale from `/api/status` `blockTimeMs`. Money rules
+unchanged. Local proof unbonding remains 10 blocks, disclosed. This proves
+Redwood config locally in Klesmos, not mainnet deployment.

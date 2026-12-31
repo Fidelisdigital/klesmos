@@ -2,6 +2,8 @@ package engine
 
 import (
 	"errors"
+	"os"
+	"strconv"
 	"math"
 	"math/big"
 )
@@ -61,7 +63,34 @@ func CeilBpsFee(amount, bps uint64) uint64 {
 func BackingFee(amount uint64) uint64 { return CeilBpsFee(amount, BackingFeeBps) }
 
 // BondTier returns 1, 2 or 3 for a bond of amount over termBlocks.
-func BondTier(amount, termBlocks uint64) int {
+// Duration-based timing: reference durations are 7 days (tier2/unbonding)
+// and 28 days (tier3). At 20s/block: 30,240 / 120,960. At Redwood 500ms:
+// 1,209,600 / 4,838,400. Real duration stays the same; only block count scales.
+const (
+	ReferenceBlockTimeMS = 20_000
+	RedwoodBlockTimeMS   = 500
+	Tier2MinTermDurationMS = 7 * 24 * 3600 * 1000
+	Tier3MinTermDurationMS = 28 * 24 * 3600 * 1000
+	UnbondingDurationMS    = Tier2MinTermDurationMS
+)
+func BlocksForDuration(durationMS, blockTimeMS uint64) uint64 {
+	if blockTimeMS == 0 { blockTimeMS = ReferenceBlockTimeMS }
+	return (durationMS + blockTimeMS - 1) / blockTimeMS
+}
+func BlockTimeMSFromEnv() uint64 {
+	if n, err := strconv.ParseUint(os.Getenv("KLESMOS_BLOCK_TIME_MS"), 10, 64); err == nil && n > 0 { return n }
+	return ReferenceBlockTimeMS
+}
+func Tier2MinTermBlocks(blockTimeMS uint64) uint64 { return BlocksForDuration(Tier2MinTermDurationMS, blockTimeMS) }
+func Tier3MinTermBlocks(blockTimeMS uint64) uint64 { return BlocksForDuration(Tier3MinTermDurationMS, blockTimeMS) }
+func UnbondingBlocksFor(blockTimeMS uint64) uint64 { return BlocksForDuration(UnbondingDurationMS, blockTimeMS) }
+func BondTierAt(amount, termBlocks, blockTimeMS uint64) int {
+	if amount >= Tier3MinAmount && termBlocks >= Tier3MinTermBlocks(blockTimeMS) { return 3 }
+	if amount >= Tier2MinAmount && termBlocks >= Tier2MinTermBlocks(blockTimeMS) { return 2 }
+	return 1
+}
+func BondTier(amount, termBlocks uint64) int { return BondTierAt(amount, termBlocks, BlockTimeMSFromEnv()) }
+func bondTierReference(amount, termBlocks uint64) int {
 	if amount >= Tier3MinAmount && termBlocks >= Tier3MinTerm {
 		return 3
 	}
