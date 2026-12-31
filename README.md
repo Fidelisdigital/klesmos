@@ -230,7 +230,7 @@ Layout: `chain/` Go Canopy plugin (fourteen transactions, prefixes 100–107),
 badge, alerts, signed-tx proxy), `web/` React + embedded Ed25519 wallet,
 `scripts/` keeper (dry-run default) and live proof drivers, `docs/RULES.md`.
 
-## Redwood Fast BFT recalibration (build 2026-12-31.2)
+## Redwood Fast BFT test (build 2026-12-31.2)
 
 Upstream PR #648 is already in pinned Canopy `864354c`: config keys
 `proposerMode` (`vrf` default / `stakeWeightedRoundRobin` fast),
